@@ -1,12 +1,20 @@
 package com.naitik.njskyai
 
+import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -19,11 +27,14 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -86,6 +97,26 @@ private fun SkyHome(context: Context) {
         }
     }
     val scope = rememberCoroutineScope()
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) input = spoken
+        }
+    }
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to NJ Sky")
+            }
+            speechLauncher.launch(intent)
+        } else status = "Microphone permission was not granted."
+    }
+    val textToSpeech = remember { TextToSpeech(context, null) }
+    DisposableEffect(textToSpeech) {
+        onDispose { textToSpeech.stop(); textToSpeech.shutdown() }
+    }
 
     fun saveHistory() {
         val array = JSONArray()
@@ -139,6 +170,12 @@ private fun SkyHome(context: Context) {
                         Text(if (apiKey.isBlank()) "Provider not connected" else "Provider configured for this session", color = Muted, fontSize = 11.sp)
                     }
                     IconButton(onClick = {
+                        messages.lastOrNull { !it.fromUser }?.text?.let { reply ->
+                            textToSpeech.language = Locale.getDefault()
+                            textToSpeech.speak(reply, TextToSpeech.QUEUE_FLUSH, null, "nj-sky-reply")
+                        }
+                    }) { Icon(Icons.Default.VolumeUp, "Read latest reply aloud", tint = Muted) }
+                    IconButton(onClick = {
                         messages.clear()
                         messages.add(ChatMessage("Conversation cleared. What would you like to work on?", false))
                         saveHistory()
@@ -159,6 +196,9 @@ private fun SkyHome(context: Context) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), placeholder = { Text("Ask NJ Sky anything…", color = Muted) }, shape = RoundedCornerShape(18.dp), maxLines = 4)
                     Spacer(Modifier.width(8.dp))
+                    IconButton(onClick = { microphonePermission.launch(Manifest.permission.RECORD_AUDIO) }) {
+                        Icon(Icons.Default.Mic, "Speak", tint = Accent)
+                    }
                     FilledIconButton(onClick = { sendMessage() }, enabled = !busy && input.isNotBlank(), modifier = Modifier.size(52.dp)) { Icon(Icons.Default.ArrowUpward, "Send") }
                 }
             } else {
