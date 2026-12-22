@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -57,7 +59,7 @@ private val Muted = Color(0xFF9BA6BC)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SkyTheme { SkyHome(applicationContext) } }
+        setContent { SkyTheme { SkyHome(applicationContext, intent?.getStringExtra("nj_sky_prompt").orEmpty()) } }
     }
 }
 
@@ -72,9 +74,9 @@ private fun SkyTheme(content: @Composable () -> Unit) {
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
 @Composable
-private fun SkyHome(context: Context) {
+private fun SkyHome(context: Context, initialPrompt: String) {
     val prefs = remember { context.getSharedPreferences("nj_sky_preferences", Context.MODE_PRIVATE) }
-    var input by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf(initialPrompt) }
     var browserAddress by remember { mutableStateOf("https://www.google.com") }
     var showSettings by remember { mutableStateOf(false) }
     var endpoint by remember { mutableStateOf(prefs.getString("endpoint", "https://openrouter.ai/api/v1/chat/completions") ?: "") }
@@ -157,6 +159,16 @@ private fun SkyHome(context: Context) {
                     Text("PERSONAL AI WORKSPACE", fontSize = 9.sp, color = Muted, letterSpacing = 1.sp)
                 }
                 IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, "Settings", tint = Muted) }
+                TextButton(onClick = {
+                    if (Settings.canDrawOverlays(context)) {
+                        context.startService(Intent(context, FloatingAssistantService::class.java))
+                        status = "Floating assistant started. Drag the bubble; tap it to expand."
+                    } else {
+                        val permissionIntent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(permissionIntent)
+                        status = "Allow NJ Sky AI to display over other apps, then tap Float again."
+                    }
+                }) { Text("Float", color = Accent, fontSize = 12.sp) }
             }
             Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = .05f), RoundedCornerShape(16.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 NavigationButton("Chat", activeTab == "chat", Modifier.weight(1f), { activeTab = "chat" }) { Icon(Icons.Default.Chat, null, modifier = Modifier.size(16.dp)) }
