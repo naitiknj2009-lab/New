@@ -30,3 +30,6 @@ The API key is held in memory only and is cleared when the app process ends. Cha
 
 ## License
 MIT
+
+## Continuous integration
+Pushes to `main` run the Android debug APK workflow. Download the APK from the workflow run's Artifacts section after a successful build.
