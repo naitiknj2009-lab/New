@@ -138,7 +138,7 @@ private fun SkyHome() {
                                 busy = true
                                 status = "Sending request to your configured provider…"
                                 scope.launch {
-                                    val result = runCatching { ChatApi.complete(endpoint, model, apiKey, messages.map { it.text }) }
+                                    val result = runCatching { ChatApi.complete(endpoint, model, apiKey, messages.toList()) }
                                     result.onSuccess { messages.add(ChatMessage(it, false)); status = "Response received." }
                                         .onFailure { messages.add(ChatMessage("Request failed: ${it.message ?: "Unknown error"}", false)); status = "Check your connection and provider settings." }
                                     busy = false
@@ -172,7 +172,7 @@ private fun SkyHome() {
 }
 
 private object ChatApi {
-    suspend fun complete(endpoint: String, model: String, key: String, history: List<String>): String =
+    suspend fun complete(endpoint: String, model: String, key: String, history: List<ChatMessage>): String =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val connection = java.net.URL(endpoint).openConnection() as java.net.HttpURLConnection
             try {
@@ -182,10 +182,18 @@ private object ChatApi {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("Authorization", "Bearer $key")
-                val safeHistory = history.takeLast(12).joinToString("\n\n")
+                val requestMessages = org.json.JSONArray()
+                    .put(org.json.JSONObject().put("role", "system").put("content", "You are NJ Sky AI, a helpful assistant. Do not claim to control the phone or complete actions unless an enabled tool actually did so."))
+                history.takeLast(12).forEach { message ->
+                    requestMessages.put(
+                        org.json.JSONObject()
+                            .put("role", if (message.fromUser) "user" else "assistant")
+                            .put("content", message.text)
+                    )
+                }
                 val payload = org.json.JSONObject().apply {
                     put("model", model)
-                    put("messages", org.json.JSONArray().put(org.json.JSONObject().put("role", "system").put("content", "You are NJ Sky AI, a helpful assistant. Do not claim to control the phone or complete actions unless an enabled tool actually did so.")).put(org.json.JSONObject().put("role", "user").put("content", safeHistory)))
+                    put("messages", requestMessages)
                 }
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
